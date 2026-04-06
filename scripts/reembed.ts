@@ -8,7 +8,7 @@ dotenv.config({ path: resolve(__dirname, "../.env") });
 
 import neo4j from "neo4j-driver";
 import { config } from "../src/config.js";
-import { getSession, initializeIndexes, verifyConnectivity } from "../src/core/neo4j.js";
+import { getSession, initializeIndexes, verifyConnectivity, int } from "../src/core/neo4j.js";
 import { embedTexts } from "../src/core/embeddings.js";
 
 const BATCH_SIZE = 50;

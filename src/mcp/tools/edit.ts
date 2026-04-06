@@ -8,6 +8,8 @@ import { embedTexts } from "../../core/embeddings.js";
 import { getSession } from "../../core/neo4j.js";
 import { config } from "../../config.js";
 import { detectTicketPatterns, formatTagsWithTickets } from "../../utils/tickets.js";
+import { extractEntities } from "../../core/extraction.js";
+import { storeExtractionResult, deleteEntityMentions } from "../../models/entity.js";
 
 const splitter = new MarkdownTextSplitter({
   chunkSize: config.chunking.chunkSize,
@@ -58,16 +60,28 @@ export function registerEditTool(server: McpServer) {
       // Update the resource metadata
       const updated = await updateResource(id, { title, content, tags });
 
+      let extractionResult: Awaited<ReturnType<typeof extractEntities>> | undefined;
+
       // If content changed, re-chunk and re-embed
       if (content) {
-        // Delete old chunks
+        // Delete old chunks and entity mentions
         await deleteChunksForResource(id);
+        const mentionSession = getSession();
+        try {
+          await deleteEntityMentions(id, mentionSession);
+        } finally {
+          await mentionSession.close();
+        }
 
         // Split new content into chunks
         const chunks = await splitter.splitText(content);
 
-        // Generate embeddings for all chunks
-        const embeddings = await embedTexts(chunks);
+        // Generate embeddings and extract entities in parallel
+        const [embeddings, extraction] = await Promise.all([
+          embedTexts(chunks),
+          extractEntities(content),
+        ]);
+        extractionResult = extraction;
 
         // Create new chunk nodes in neo4j
         const session = getSession();
@@ -112,6 +126,8 @@ export function registerEditTool(server: McpServer) {
               { resourceId: id },
             );
           }
+          // Store extracted entities and auto-tags
+          await storeExtractionResult(id, extractionResult!, session);
         } finally {
           await session.close();
         }
@@ -134,6 +150,9 @@ export function registerEditTool(server: McpServer) {
           changes.push(
             `detected ticket references not yet tagged: ${untaggedTickets.join(", ")}`,
           );
+        }
+        if (extractionResult!.entities.length > 0) {
+          changes.push(`entities: ${extractionResult!.entities.length} extracted`);
         }
       }
 

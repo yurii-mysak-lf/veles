@@ -18,7 +18,9 @@ export function registerStatsTool(server: McpServer) {
           OPTIONAL MATCH (t:Tag)
           WITH resources, chunks, count(t) AS tags
           OPTIONAL MATCH (col:Collection)
-          RETURN resources, chunks, tags, count(col) AS collections
+          WITH resources, chunks, tags, count(col) AS collections
+          OPTIONAL MATCH (e:Entity)
+          RETURN resources, chunks, tags, collections, count(e) AS entities
         `);
 
         const counts = countsResult.records[0];
@@ -26,6 +28,7 @@ export function registerStatsTool(server: McpServer) {
         const totalChunks = toNumber(counts.get("chunks"));
         const totalTags = toNumber(counts.get("tags"));
         const totalCollections = toNumber(counts.get("collections"));
+        const totalEntities = toNumber(counts.get("entities"));
 
         // Resources by type
         const typeResult = await session.run(`
@@ -75,6 +78,7 @@ export function registerStatsTool(server: McpServer) {
           `  Chunks:      ${totalChunks}`,
           `  Tags:        ${totalTags}`,
           `  Collections: ${totalCollections}`,
+          `  Entities:    ${totalEntities}`,
           "",
           "Resources by type:",
           ...byType.map((t) => `  ${t.type}: ${t.count}`),
