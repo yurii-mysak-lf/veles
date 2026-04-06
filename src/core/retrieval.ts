@@ -1,5 +1,5 @@
 import { embedText } from "./embeddings.js";
-import { getSession } from "./neo4j.js";
+import { getSession, int } from "./neo4j.js";
 
 export interface SearchOptions {
   query: string;
@@ -46,8 +46,8 @@ export async function hybridSearch(
 `,
       {
         embedding: queryEmbedding,
-        topK: limit * 2,
-        limit,
+        topK: int(limit * 2),
+        limit: int(limit),
       },
     );
 
@@ -80,7 +80,7 @@ export async function hybridSearch(
       ORDER BY score DESC
       LIMIT $limit
       `,
-      { query: options.query, limit },
+      { query: options.query, limit: int(limit) },
     );
 
     for (const record of fulltextResults.records) {
@@ -117,10 +117,72 @@ export async function hybridSearch(
         ORDER BY sharedTags DESC
         LIMIT $limit
         `,
-        { ids: topIds, limit: Math.max(3, limit - results.size) },
+        { ids: topIds, limit: int(Math.max(3, limit - results.size)) },
       );
 
       for (const record of graphResults.records) {
+        const id = record.get("resourceId") as string;
+        if (!results.has(id)) {
+          results.set(id, {
+            resourceId: id,
+            title: record.get("title") as string,
+            content: truncate(record.get("content") as string, 500),
+            score: record.get("score") as number,
+            tags: record.get("tags") as string[],
+            sourcePath: record.get("sourcePath") as string | null,
+            matchType: "graph",
+          });
+        }
+      }
+
+      // 3b. Entity-based graph traversal — find resources via shared entities
+      const entityResults = await session.run(
+        `
+        UNWIND $ids AS sourceId
+        MATCH (source:Resource {id: sourceId})-[:MENTIONS]->(e:Entity)<-[:MENTIONS]-(related:Resource)
+        WHERE related.id <> sourceId AND NOT related.id IN $ids
+        OPTIONAL MATCH (related)-[:TAGGED_WITH]->(rt:Tag)
+        WITH related, count(DISTINCT e) AS sharedEntities, collect(DISTINCT rt.name) AS tags
+        RETURN related.id AS resourceId, related.title AS title, related.content AS content,
+               toFloat(sharedEntities) / 10.0 AS score, tags, related.source_path AS sourcePath
+        ORDER BY sharedEntities DESC
+        LIMIT $limit
+        `,
+        { ids: topIds, limit: int(Math.max(3, limit - results.size)) },
+      );
+
+      for (const record of entityResults.records) {
+        const id = record.get("resourceId") as string;
+        if (!results.has(id)) {
+          results.set(id, {
+            resourceId: id,
+            title: record.get("title") as string,
+            content: truncate(record.get("content") as string, 500),
+            score: record.get("score") as number,
+            tags: record.get("tags") as string[],
+            sourcePath: record.get("sourcePath") as string | null,
+            matchType: "graph",
+          });
+        }
+      }
+
+      // 3c. Entity hops — find resources connected through related entities
+      const hopResults = await session.run(
+        `
+        UNWIND $ids AS sourceId
+        MATCH (source:Resource {id: sourceId})-[:MENTIONS]->(e1:Entity)-[:RELATES_TO]-(e2:Entity)<-[:MENTIONS]-(related:Resource)
+        WHERE related.id <> sourceId AND NOT related.id IN $ids
+        OPTIONAL MATCH (related)-[:TAGGED_WITH]->(rt:Tag)
+        WITH related, count(DISTINCT e2) AS hops, collect(DISTINCT rt.name) AS tags
+        RETURN related.id AS resourceId, related.title AS title, related.content AS content,
+               toFloat(hops) / 15.0 AS score, tags, related.source_path AS sourcePath
+        ORDER BY hops DESC
+        LIMIT $limit
+        `,
+        { ids: topIds, limit: int(Math.max(2, limit - results.size)) },
+      );
+
+      for (const record of hopResults.records) {
         const id = record.get("resourceId") as string;
         if (!results.has(id)) {
           results.set(id, {

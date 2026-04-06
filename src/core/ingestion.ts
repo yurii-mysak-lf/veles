@@ -2,7 +2,9 @@ import { MarkdownTextSplitter } from "@langchain/textsplitters";
 import { v4 as uuidv4 } from "uuid";
 import { config } from "../config.js";
 import { embedTexts } from "./embeddings.js";
+import { extractEntities } from "./extraction.js";
 import { getSession } from "./neo4j.js";
+import { storeExtractionResult } from "../models/entity.js";
 
 export interface IngestOptions {
   title: string;
@@ -19,6 +21,9 @@ export interface IngestResult {
   resourceId: string;
   chunkCount: number;
   tags: string[];
+  entityCount: number;
+  tripleCount: number;
+  autoTags: string[];
 }
 
 const splitter = new MarkdownTextSplitter({
@@ -35,8 +40,11 @@ export async function ingestResource(
   // Split content into chunks
   const chunks = await splitter.splitText(options.content);
 
-  // Generate embeddings for all chunks
-  const embeddings = await embedTexts(chunks);
+  // Generate embeddings and extract entities in parallel
+  const [embeddings, extractionResult] = await Promise.all([
+    embedTexts(chunks),
+    extractEntities(options.content),
+  ]);
 
   const session = getSession(options.brain);
   try {
@@ -124,6 +132,9 @@ export async function ingestResource(
       );
     }
 
+    // Store extracted entities, relationships, and auto-tags
+    const autoTags = await storeExtractionResult(resourceId, extractionResult, session);
+
     // Link to collection if specified
     if (options.collection) {
       await session.run(
@@ -145,7 +156,10 @@ export async function ingestResource(
     return {
       resourceId,
       chunkCount: chunks.length,
-      tags,
+      tags: [...new Set([...tags, ...autoTags])],
+      entityCount: extractionResult.entities.length,
+      tripleCount: extractionResult.triples.length,
+      autoTags,
     };
   } finally {
     await session.close();

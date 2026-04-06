@@ -24,5 +24,8 @@ export const config = {
     chunkSize: parseInt(process.env.CHUNK_SIZE || "1000", 10),
     chunkOverlap: parseInt(process.env.CHUNK_OVERLAP || "200", 10),
   },
+  extraction: {
+    model: process.env.OLLAMA_EXTRACTION_MODEL || "mistral",
+  },
   defaultBrain: process.env.VELES_DEFAULT_BRAIN || "default",
 } as const;

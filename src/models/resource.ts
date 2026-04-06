@@ -1,4 +1,4 @@
-import { getSession } from "../core/neo4j.js";
+import { getSession, int } from "../core/neo4j.js";
 
 export interface Resource {
   id: string;
@@ -105,8 +105,8 @@ export async function listResources(
         tags: options.tags?.map((t) => t.toLowerCase()),
         collection: options.collection,
         type: options.type,
-        offset,
-        limit,
+        offset: int(offset),
+        limit: int(limit),
       },
     );
 

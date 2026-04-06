@@ -25,4 +25,8 @@ describe("config", () => {
   it("has default brain", () => {
     expect(config.defaultBrain).toBe("default");
   });
+
+  it("has default extraction config", () => {
+    expect(config.extraction.model).toBe("mistral");
+  });
 });

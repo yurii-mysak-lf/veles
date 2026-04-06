@@ -91,7 +91,9 @@ export function registerAddTool(server: McpServer) {
         `  Resource ID: ${result.resourceId}`,
         `  Title: ${resolvedTitle}`,
         `  Chunks: ${result.chunkCount}`,
-        `  Tags: ${formatTagsWithTickets(result.tags)}`,
+        `  Tags: ${formatTagsWithTickets(result.tags)}${result.autoTags.length > 0 ? ` (${result.autoTags.length} auto-extracted)` : ""}`,
+        `  Entities: ${result.entityCount} extracted`,
+        `  Relationships: ${result.tripleCount} extracted`,
       ];
 
       if (untaggedTickets.length > 0) {

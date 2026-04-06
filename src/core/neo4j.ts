@@ -86,6 +86,11 @@ export function listBrains(): string[] {
   return [...brains];
 }
 
+/** Wrap a JS number as a Neo4j Integer so SKIP/LIMIT params are accepted. */
+export function int(value: number): ReturnType<typeof neo4j.int> {
+  return neo4j.int(value);
+}
+
 export async function initializeIndexes(brain?: string): Promise<void> {
   const session = getSession(brain);
   try {
@@ -135,6 +140,24 @@ export async function initializeIndexes(brain?: string): Promise<void> {
     await session.run(`
       CREATE CONSTRAINT collection_name_unique IF NOT EXISTS
       FOR (c:Collection) REQUIRE c.name IS UNIQUE
+    `);
+
+    // Unique constraint on Entity name+type
+    await session.run(`
+      CREATE CONSTRAINT entity_name_type_unique IF NOT EXISTS
+      FOR (e:Entity) REQUIRE (e.name, e.type) IS UNIQUE
+    `);
+
+    // Index on Entity name for fast lookup
+    await session.run(`
+      CREATE INDEX entity_name IF NOT EXISTS
+      FOR (e:Entity) ON (e.name)
+    `);
+
+    // Full-text index on Entity names
+    await session.run(`
+      CREATE FULLTEXT INDEX entity_search IF NOT EXISTS
+      FOR (e:Entity) ON EACH [e.name]
     `);
   } finally {
     await session.close();
