@@ -12,6 +12,7 @@ import { registerExportTool } from "./tools/export.js";
 import { registerStatsTool } from "./tools/stats.js";
 import { registerBackupTool } from "./tools/backup.js";
 import { registerRestoreTool } from "./tools/restore.js";
+import { registerExtractTool } from "./tools/extract.js";
 
 export function createServer(): McpServer {
   const server = new McpServer({
@@ -32,6 +33,7 @@ export function createServer(): McpServer {
   registerStatsTool(server);
   registerBackupTool(server);
   registerRestoreTool(server);
+  registerExtractTool(server);
 
   return server;
 }
