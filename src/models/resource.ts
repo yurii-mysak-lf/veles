@@ -56,8 +56,8 @@ export async function listResources(
   options: ListOptions = {},
 ): Promise<Resource[]> {
   const session = getSession(options.brain);
-  const limit = options.limit || 20;
-  const offset = options.offset || 0;
+  const limit = Math.floor(options.limit || 20);
+  const offset = Math.floor(options.offset || 0);
   const sort = options.sort || "updated";
 
   const sortField =

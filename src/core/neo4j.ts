@@ -88,7 +88,7 @@ export function listBrains(): string[] {
 
 /** Wrap a JS number as a Neo4j Integer so SKIP/LIMIT params are accepted. */
 export function int(value: number): ReturnType<typeof neo4j.int> {
-  return neo4j.int(value);
+  return neo4j.int(Math.floor(value));
 }
 
 export async function initializeIndexes(brain?: string): Promise<void> {

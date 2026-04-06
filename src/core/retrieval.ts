@@ -22,7 +22,7 @@ export interface SearchResult {
 export async function hybridSearch(
   options: SearchOptions,
 ): Promise<SearchResult[]> {
-  const limit = options.limit || 10;
+  const limit = Math.floor(options.limit || 10);
   const session = getSession(options.brain);
 
   try {
